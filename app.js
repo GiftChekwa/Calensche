@@ -1,8 +1,10 @@
 function uid(){return Math.random().toString(36).slice(2,10)}
-const LINK=location.origin+location.pathname+'#book';
+let setupStep=1;
+const isLocal=/^(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(location.hostname)||location.protocol==='file:';
+const LINK=isLocal?'':location.origin+location.pathname+'#book';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const DEF={name:'Dr. Adaeze Obi',tag:'Pick a time that suits you. I’ll confirm right away.',start:9,end:17,days:[1,2,3,4,5],buf:10,notice:2,protect:[{s:720,e:780,n:'Lunch'}],svcs:[{id:'a',n:'Consult',d:30},{id:'b',n:'Follow-up',d:45},{id:'c',n:'Deep session',d:90}]};
+const DEF={name:'My Practice',tag:'Pick a time that suits you. I’ll confirm right away.',start:9,end:17,days:[1,2,3,4,5],buf:10,notice:2,protect:[{s:720,e:780,n:'Lunch'}],svcs:[{id:'a',n:'Consult',d:30},{id:'b',n:'Follow-up',d:45},{id:'c',n:'Deep session',d:90}]};
 let myId=uid(),cfg=structuredClone(DEF),books=[],busy=[],owner=false,preview=location.hash==='#book',tab='cal',db=null,dayI=0,svc='b',pick=null,step=1,done=null,armed=null,demo=true,page='app',calOpen=false,cal={v:'d',y:0,m:0},ready=false;
 const D0=new Date();D0.setHours(0,0,0,0);
 const dd=i=>{const d=new Date(D0);d.setDate(d.getDate()+i);return d};
@@ -67,8 +69,8 @@ function calView(){
  ${sug.length?sug.map(o=>`<button class="sug" data-sug="${o.s}"><span><b>${fmt(o.s)}</b><small>${o.why}</small></span>${o.sc>=2?'<span class="tag">Best fit</span>':''}</button>`).join(''):`<div class="empty">${isOff?'No work hours this day.':'No room for that on this day. Try a shorter service or another day.'}</div>`}</div></div></div>`}
 function shareView(){
  return `<div class="grid"><div><h1>Your booking page</h1><p class="mute">Clients see only your open times, never who else is booked. Every booking lands on your calendar.</p>
- <div class="card"><h2>Send it to clients</h2><p>Copy your booking link below. For clients to book, give each one Contributor access with the Share button at the top of this page.</p><label for="lnk">Your booking link</label><div class="row"><input type="text" id="lnk" readonly value="${LINK}" style="flex:1;min-width:0"><button class="btn p" id="copyLnk">Copy link</button></div>
- <label for="msg">Message to paste into email or chat</label><textarea id="msg" rows="6" readonly>Hi, you can book time with ${esc(cfg.name)} here: ${LINK}
+ <div class="card"><h2>Send it to clients</h2><p>Copy your booking link below. For clients to book, give each one Contributor access with the Share button at the top of this page.</p><label for="lnk">Your booking link</label><div class="row"><input type="text" id="lnk" readonly value="${LINK}" placeholder="Appears after you put the app on Netlify" style="flex:1;min-width:0"><button class="btn p" id="copyLnk" ${LINK?'':'disabled'}>Copy link</button></div>${LINK?'':'<p class="mute" style="margin:0 0 12px;font-size:14px">You are viewing the app on your own computer, so this address would only work for you. Once the app is on Netlify, your public link shows here automatically.</p>'}
+ <label for="msg">Message to paste into email or chat</label><textarea id="msg" rows="6" readonly>Hi, you can book time with ${esc(cfg.name)} here: ${LINK||'[your Netlify link]'}
 Choose a service, pick a day, then select a time. You’ll see only my open slots, and I’ll get your booking instantly.</textarea>
  <button class="btn" id="seeCl">Preview as a client</button></div></div>
  <div><div class="card"><h2>What clients see</h2><p>${cfg.svcs.map(s=>esc(s.n)+' ('+s.d+'m)').join(', ')}. Open ${cfg.days.map(d=>['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d]).join(', ')}, ${fmt(cfg.start*60)} to ${fmt(cfg.end*60)}. Bookings need ${cfg.notice}h notice.</p></div></div></div>`}
@@ -102,6 +104,7 @@ function render(){
  if(a&&$(a)&&$(a).tagName==='INPUT')$(a).focus()}
 $('root').addEventListener('click',async e=>{
  const t=e.target.closest('button');if(!t)return;const q=n=>t.dataset[n];
+ if(page==='setup')readSetup();
  if(q('shift')){dayI+=+q('shift');if(!owner||preview)dayI=Math.max(0,dayI);pick=null;render()}
  else if(t.id==='calBtn'){calOpen=!calOpen;const d=dd(dayI);cal={v:'d',y:d.getFullYear(),m:d.getMonth()};render()}
  else if(q('pv')){cal.v=q('pv');render()}
@@ -111,6 +114,9 @@ $('root').addEventListener('click',async e=>{
  else if(q('pday')){dayI=+q('pday');calOpen=false;pick=null;render()}
  else if(t.id==='logout'){try{localStorage.removeItem('cs_in')}catch(x){}location.hash='landing';render()}
  else if(t.id==='copyLnk'){const i=$('lnk');i.select();let ok=false;try{ok=document.execCommand('copy')}catch(x){}toast(ok?'Link copied':'Link selected. Copy it from your keyboard')}
+ else if(t.id==='setNext'){if(setupStep<3){setupStep++;render()}else finishSetup()}
+ else if(t.id==='setBack'){setupStep--;render()}
+ else if(t.id==='setSkip'){finishSetup()}
  else if(t.id==='doLogin'){if(!/.+@.+\..+/.test($('lem').value.trim())||!$('lpw').value){toast('Enter your email and password');return}enter()}
  else if(t.id==='doSignup'){const nm=$('sg1').value.trim(),pr=$('sg2').value.trim();if(!nm||!/.+@.+\..+/.test($('sg3').value.trim())||$('sg4').value.length<8){toast('Add your name, a valid email and a password of 8+ characters');return}if(pr)cfg.name=pr;enter(true)}
  else if(q('tab')){tab=q('tab');render()}
@@ -136,11 +142,26 @@ $('root').addEventListener('click',async e=>{
   toast('Settings saved');render()}});
 const LOGO=(z=40)=>`<svg width="${z}" height="${z}" viewBox="0 0 48 48" role="img" aria-label="Calensche logo"><rect width="48" height="48" rx="14" fill="var(--pine)"/><rect x="11" y="14" width="26" height="24" rx="7" fill="none" stroke="var(--on-pine)" stroke-width="3"/><path d="M18 9v8M30 9v8" stroke="var(--mint)" stroke-width="3" stroke-linecap="round"/><path d="M29.5 24.5a6 6 0 1 0 0 7" fill="none" stroke="var(--mint)" stroke-width="3.4" stroke-linecap="round"/></svg>`;
 const brand=z=>`<span class="brand">${LOGO(z)}<b>Calensche</b></span>`;
-function route(){if(!owner)return 'app';const h=location.hash.slice(1);if(['landing','login','signup','app'].includes(h))return h;let seen=false;try{seen=localStorage.getItem('cs_in')==='1'}catch(e){}return seen?'app':'landing'}
-async function enter(isNew){try{localStorage.setItem('cs_in','1')}catch(x){}if(isNew&&db){try{await db.doc('config/main').set(cfg)}catch(x){}}location.hash='app';render();toast(isNew?'Welcome to Calensche':'Welcome back')}
+function route(){if(!owner)return 'app';const h=location.hash.slice(1);if(['landing','login','signup','app','setup'].includes(h))return h;let seen=false;try{seen=localStorage.getItem('cs_in')==='1'}catch(e){}return seen?'app':'landing'}
+async function enter(isNew){try{localStorage.setItem('cs_in','1')}catch(x){}if(isNew){setupStep=1;location.hash='setup';render();toast('Welcome to Calensche')}else{location.hash='app';render();toast('Welcome back')}}
 const HERO=`<svg class="hero-art" viewBox="0 0 360 300" role="img" aria-label="Illustration of a person wearing a headset, typing on a laptop"><circle cx="190" cy="160" r="128" fill="var(--mint)" opacity=".55"/><rect x="64" y="130" width="12" height="82" rx="6" fill="var(--mute)"/><rect x="66" y="205" width="86" height="12" rx="6" fill="var(--mute)"/><rect x="106" y="217" width="8" height="60" fill="var(--mute)"/><rect x="82" y="277" width="56" height="8" rx="4" fill="var(--mute)"/><path d="M106 210 L170 210 L174 262" stroke="#23413f" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" fill="none"/><rect x="164" y="262" width="26" height="9" rx="4" fill="#10302e"/><rect x="92" y="136" width="48" height="82" rx="22" fill="var(--accent)"/><circle cx="116" cy="100" r="26" fill="#1d1d1d"/><circle cx="124" cy="108" r="22" fill="#a8693f"/><path d="M98 98a26 26 0 0 1 52 0" stroke="var(--pine)" stroke-width="5" fill="none" stroke-linecap="round"/><rect x="92" y="100" width="11" height="20" rx="5" fill="var(--pine)"/><path d="M98 118q4 26 34 18" stroke="var(--pine)" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="134" cy="136" r="4.5" fill="var(--pine)"/><path d="M118 152L142 190L182 206" stroke="var(--accent)" stroke-width="15" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="184" cy="206" r="7.5" fill="#a8693f"/><rect x="140" y="222" width="220" height="10" rx="4" fill="var(--pine)"/><rect x="150" y="232" width="8" height="58" fill="var(--pine)"/><rect x="340" y="232" width="8" height="58" fill="var(--pine)"/><path d="M236 150L336 132L336 208L236 214Z" fill="var(--surface)" stroke="var(--pine)" stroke-width="4" stroke-linejoin="round"/><path d="M248 166L322 153" stroke="var(--mint)" stroke-width="12" stroke-linecap="round"/><path d="M248 186L300 177" stroke="#f2e3c6" stroke-width="12" stroke-linecap="round"/><path d="M200 214L340 207L352 222L190 224Z" fill="var(--pine)"/><rect x="228" y="52" width="104" height="46" rx="16" fill="var(--surface)" stroke="var(--pine)" stroke-width="3"/><path d="M250 98l-6 14 18-14z" fill="var(--surface)" stroke="var(--pine)" stroke-width="3" stroke-linejoin="round"/><circle cx="256" cy="75" r="5" fill="var(--accent)"/><circle cx="280" cy="75" r="5" fill="var(--accent)"/><circle cx="304" cy="75" r="5" fill="var(--accent)"/></svg>`;
+function readSetup(){const g=id=>document.getElementById(id);
+ if(g('su1')){cfg.name=g('su1').value.trim()||cfg.name;cfg.tag=g('su2').value}
+ if(g('suhs')){cfg.start=+g('suhs').value;cfg.end=Math.max(+g('suhe').value,cfg.start+1);readP()}
+ document.querySelectorAll('[data-sn]').forEach(i=>cfg.svcs[+i.dataset.sn].n=i.value||'Service');
+ document.querySelectorAll('[data-sd]').forEach(i=>cfg.svcs[+i.dataset.sd].d=Math.max(15,+i.value||30))}
+async function finishSetup(){svc=cfg.svcs[0].id;if(db){try{await db.doc('config/main').set(cfg)}catch(x){}}location.hash='app';render();toast('You’re all set. Your booking link is in the Booking page tab.')}
+function setupHTML(){
+ const st=setupStep,titles=['Name your practice','When do you work?','What do you offer?'];let b='';
+ if(st===1)b=`<label for="su1">Practice name</label><input type="text" id="su1" value="${esc(cfg.name)}"><label for="su2">Welcome line for clients</label><input type="text" id="su2" value="${esc(cfg.tag)}">`;
+ if(st===2)b=`<label>Working days</label><div class="tog" role="group" aria-label="Working days">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((n,i)=>`<button class="chip" data-wd="${i}" aria-pressed="${cfg.days.includes(i)}">${n}</button>`).join('')}</div>
+ <div class="two"><div><label for="suhs">Start</label><select id="suhs">${Array.from({length:15},(_,i)=>i+5).map(h=>`<option value="${h}" ${h===cfg.start?'selected':''}>${fmt(h*60)}</option>`).join('')}</select></div><div><label for="suhe">End</label><select id="suhe">${Array.from({length:15},(_,i)=>i+8).map(h=>`<option value="${h}" ${h===cfg.end?'selected':''}>${fmt(h*60)}</option>`).join('')}</select></div></div>
+ <label>Protected hours</label><p class="mute" style="margin:0 0 10px;font-size:14px">Clients can never book these times, for example lunch.</p>${(cfg.protect||[]).map((p,i)=>`<div class="row"><input type="text" data-pn="${i}" value="${esc(p.n)}" aria-label="Label" style="flex:1;min-width:0"><select data-ps="${i}" aria-label="From" style="width:auto">${tOpts(p.s)}</select><select data-pe="${i}" aria-label="To" style="width:auto">${tOpts(p.e)}</select><button class="btn" data-prm="${i}" aria-label="Remove protected hours">✕</button></div>`).join('')}<button class="btn" id="addP">Add protected hours</button>`;
+ if(st===3)b=`${cfg.svcs.map((s,i)=>`<div class="row"><input type="text" data-sn="${i}" value="${esc(s.n)}" aria-label="Service name"><input type="number" data-sd="${i}" value="${s.d}" min="15" step="15" style="width:84px" aria-label="Minutes"><button class="btn" data-rm="${i}" aria-label="Remove service" ${cfg.svcs.length<2?'disabled':''}>✕</button></div>`).join('')}<button class="btn" id="addSv">Add service</button>`;
+ return `<div class="auth"><a href="#landing" class="brand" aria-label="Calensche home">${LOGO(44)}<b>Calensche</b></a><div class="steps" role="img" aria-label="Step ${st} of 3">${[1,2,3].map(i=>`<i class="${i<=st?'on':''}"></i>`).join('')}</div><div class="card"><h2>${titles[st-1]}</h2><p>Step ${st} of 3. You can change all of this later in Settings.</p>${b}<div class="row" style="justify-content:space-between;margin:14px 0 0">${st>1?'<button class="btn" id="setBack">Back</button>':'<span></span>'}<button class="btn p" id="setNext">${st===3?'Finish':'Continue'}</button></div></div><button class="skip" id="setSkip">Skip for now</button></div>`}
 function pageHTML(p){
- if(p==='landing')return `<div class="lp"><header class="bar"><a class="brand" href="#landing" aria-label="Calensche home">${LOGO(38)}<b>Calensche</b></a><div class="sp"></div><a class="btn" href="#login">Log in</a><a class="btn p" href="#signup">Sign up</a></header>
+ if(p==='setup')return setupHTML();
+ if(p==='landing')return `<div class="lp"><header class="bar"><a class="brand" href="#landing" aria-label="Calensche home">${LOGO(38)}<b>Calensche</b></a><div class="sp"></div><a class="btn" href="#login">Log in</a><a class="btn p" href="#signup">Sign up free</a></header>
  <section class="hero2"><div><h1 class="big">Fill your day. Skip the back-and-forth.</h1><div class="tiles" aria-hidden="true">${[-1,0,1,2].map(i=>{const d=dd(i);return `<span class="${i===0?'on':''}"><small>${d.toLocaleDateString('en-US',{weekday:'short'})}</small><b>${d.getDate()}</b></span>`}).join('')}</div></div><div class="art">${HERO}<div class="chip2 a"><i>✓</i>Booked · 10:30 am</div><div class="chip2 b"><i>🔒</i>Lunch protected</div></div></section>
  <footer class="lf2"><svg class="doodle" viewBox="0 0 620 70" aria-hidden="true"><path class="dots" d="M56 36H156M204 36H296M344 36H424M480 36H536"/><rect x="10" y="18" width="40" height="36" rx="9"/><path d="M20 12v10M40 12v10M10 31h40M20 42h7M34 42h7"/><circle cx="180" cy="36" r="21"/><path d="M180 24v12l8 6"/><circle cx="320" cy="36" r="21"/><path d="M310 36l7 7 14-15"/><path d="M450 12l4 18 16 4-16 4-4 18-4-18-16-4 16-4z"/><rect x="540" y="16" width="60" height="32" rx="13"/><path d="M556 48l-4 11 14-11M556 32h2M570 32h2M584 32h2"/></svg><svg class="wave" viewBox="0 0 1000 44" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="M0 22C60 4 120 40 190 22S320 4 380 22 500 40 570 22 700 4 760 22 880 40 1000 22"/></svg><div class="lrow"><a class="brand" href="#landing" aria-label="Calensche home">${LOGO(30)}<b>Calensche</b></a><span>© 2026 Calensche</span></div></footer></div>`;
  const sg=p==='signup';
@@ -158,6 +179,5 @@ const T=p=>Promise.race([p,new Promise(r=>setTimeout(()=>r(null),3000))]);
   db.doc('config/main').onSnapshot(s=>{if(s.exists&&!(owner&&tab==='set')){cfg={...DEF,...s.data()};render()}});
   db.collection('busy').onSnapshot(s=>{busy=s.docs.map(x=>({id:x.id,...x.data()}));render()});
   if(owner)db.collection('requests').onSnapshot(s=>{books=s.docs.flatMap(x=>(x.data().items||[]).map(i=>({...i,_doc:x.id})));render()},()=>{})}
- else{owner=true;const k=i=>key(dd(i)),seed=[[0,540,60,'Chidi Eze','c'],[0,780,30,'Mei Tanaka','a'],[0,870,45,'Sam Rivera','b'],[1,600,90,'Noor Haddad','c'],[1,840,30,'Jo Park','a']];
-  seed.forEach(([i,s,d,name,v],j)=>{busy.push({id:'d'+j,date:k(i),s,d});books.push({id:'d'+j,date:k(i),s,d,name,svc:v})})}
+ else{owner=true}
  ready=true;render()})();
